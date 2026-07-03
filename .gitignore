@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+venv/
+.env
+*.db
+*.sqlite3
+
+# IDE / Editor configuration
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local/Private directories
+scratch/
+
+# Local/Temporary generated files
+audit_result.md

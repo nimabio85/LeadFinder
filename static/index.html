@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lead Finder — Discover Local Business Leads</title>
+  <meta name="description" content="Find local business leads via Google Maps, scrape emails, and export CSV." />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: { 50: '#f8fafc', 100: '#f1f5f9', 700: '#1e293b', 800: '#0f172a', 900: '#020617' },
+            brand:   { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
+            accent:  { 400: '#34d399', 500: '#10b981' },
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Google Fonts — Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #020617;
+      color: #e2e8f0;
+    }
+
+    /* ── Custom scrollbar ────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+
+    /* ── Animations ──────────────────────────────────────── */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    @keyframes pulse-ring {
+      0%   { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+    @keyframes spin-slow {
+      to { transform: rotate(360deg); }
+    }
+    .fade-in-up { animation: fadeInUp 0.35s ease-out both; }
+    .shimmer {
+      background: linear-gradient(90deg, transparent 25%, rgba(99,102,241,.12) 50%, transparent 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+    }
+    .pulse-ring { animation: pulse-ring 1.2s cubic-bezier(0.4,0,0.6,1) infinite; }
+    .spin-slow  { animation: spin-slow 1.5s linear infinite; }
+
+    /* ── Glass card ──────────────────────────────────────── */
+    .glass {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(16px) saturate(1.4);
+      border: 1px solid rgba(99, 102, 241, 0.12);
+    }
+
+    /* ── Row hover ───────────────────────────────────────── */
+    .lead-row { transition: background 0.15s ease; }
+    .lead-row:hover { background: rgba(99, 102, 241, 0.06); }
+
+    /* ── Glowing input focus ─────────────────────────────── */
+    .glow-input:focus {
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35), 0 0 24px -4px rgba(99, 102, 241, 0.18);
+    }
+
+    /* ── Badge styles ────────────────────────────────────── */
+    .badge-green  { background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.25); }
+    .badge-yellow { background: rgba(234,179,8,.12);  color: #facc15; border: 1px solid rgba(234,179,8,.2); }
+    .badge-red    { background: rgba(239,68,68,.12);   color: #f87171; border: 1px solid rgba(239,68,68,.2); }
+    .badge-gray   { background: rgba(148,163,184,.1);  color: #94a3b8; border: 1px solid rgba(148,163,184,.15); }
+
+    /* ── Progress bar ────────────────────────────────────── */
+    .progress-bar {
+      background: linear-gradient(90deg, #6366f1, #818cf8, #6366f1);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s ease-in-out infinite;
+      transition: width 0.3s ease;
+    }
+  </style>
+</head>
+
+<body class="bg-surface-900 text-slate-200 font-sans min-h-screen antialiased">
+
+  <!-- ── Background ambient glow ────────────────────────────────────────── -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div class="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-brand-600/10 blur-[120px]"></div>
+    <div class="absolute -bottom-40 -right-40 w-[500px] h-[500px] rounded-full bg-accent-500/8 blur-[100px]"></div>
+  </div>
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header class="border-b border-slate-800/60 bg-surface-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- Logo icon -->
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center shadow-lg shadow-brand-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" /></svg>
+        </div>
+        <h1 class="text-lg font-bold tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">Lead Finder</h1>
+      </div>
+      <nav class="flex items-center gap-2">
+        <button onclick="showView('search')" id="nav-search" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition-all hover:bg-slate-800">
+          New Search
+        </button>
+        <button onclick="showView('history')" id="nav-history" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition-all hover:bg-slate-800">
+          History
+        </button>
+        <button onclick="showView('saved')" id="nav-saved" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition-all hover:bg-slate-800">
+          Saved Leads
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <!-- SEARCH VIEW                                                         -->
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <section id="view-search" class="space-y-6">
+
+      <!-- Search form card -->
+      <div class="glass rounded-2xl p-6 sm:p-8 fade-in-up max-w-2xl mx-auto">
+        <h2 class="text-xl font-semibold mb-1 flex items-center gap-2">
+          <svg class="w-5 h-5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.243A8 8 0 105.343 5.757a8 8 0 0012.314 10.486zM15 11h.01" /></svg>
+          Find Leads
+        </h2>
+        <p class="text-slate-400 text-sm mb-6">Search for businesses on Google Maps, scrape emails, and build your lead list.</p>
+
+        <form id="search-form" class="space-y-4" onsubmit="handleSearch(event)">
+          <div class="mb-4">
+            <label for="provider" class="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">Search Provider</label>
+            <div class="relative">
+              <select id="provider"
+                class="glow-input w-full bg-surface-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-500 transition-all appearance-none cursor-pointer">
+                <option value="openstreetmap">OpenStreetMap (Overpass API - Free, No Key)</option>
+                <option value="google">Google Places API (Google Account Key Required)</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
+                <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+              </div>
+            </div>
+            <p id="provider-badge" class="mt-1.5 text-xs text-brand-400 flex items-center gap-1"></p>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div class="relative z-20">
+              <label for="niche" class="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">Niche / Business Type</label>
+              <input id="niche" type="text" autocomplete="off" required placeholder='e.g. "dentist", "plumber"'
+                class="glow-input w-full bg-surface-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-all" />
+              <div id="niche-suggestions" class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-700/60 bg-slate-900/90 shadow-2xl z-50 hidden glass"></div>
+            </div>
+            <div class="relative z-10">
+              <label for="city" class="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">City / Location</label>
+              <input id="city" type="text" autocomplete="off" required placeholder='e.g. "Karlsruhe, Germany"'
+                class="glow-input w-full bg-surface-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-all" />
+              <div id="city-suggestions" class="absolute left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-700/60 bg-slate-900/90 shadow-2xl z-50 hidden glass"></div>
+            </div>
+          </div>
+          <div class="max-w-[180px]">
+            <label for="max-results" class="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">Max Results</label>
+            <input id="max-results" type="number" min="1" max="60" value="30"
+              class="glow-input w-full bg-surface-800 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 transition-all" />
+          </div>
+          <button id="btn-search" type="submit"
+            class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-400 hover:to-brand-500 text-white text-sm font-semibold shadow-lg shadow-brand-500/20 transition-all hover:shadow-brand-500/30 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" /></svg>
+            Search
+          </button>
+        </form>
+      </div>
+
+      <!-- Progress card (hidden until search starts) -->
+      <div id="progress-card" class="glass rounded-2xl p-6 max-w-2xl mx-auto hidden fade-in-up">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="relative w-5 h-5">
+            <div class="absolute inset-0 rounded-full bg-brand-500/30 pulse-ring"></div>
+            <div class="absolute inset-0.5 rounded-full bg-brand-500 spin-slow" style="clip-path: polygon(50% 0, 100% 0, 100% 50%, 50% 50%)"></div>
+          </div>
+          <span id="progress-text" class="text-sm font-medium text-slate-300">Searching Google Places…</span>
+        </div>
+        <div class="w-full h-2 bg-surface-800 rounded-full overflow-hidden">
+          <div id="progress-bar" class="progress-bar h-full rounded-full" style="width: 0%"></div>
+        </div>
+        <div id="progress-stats" class="mt-3 flex gap-4 text-xs text-slate-500 hidden">
+          <span>🟢 <span id="stat-email">0</span> with email</span>
+          <span>🟡 <span id="stat-no-email">0</span> no email</span>
+          <span>🔴 <span id="stat-no-site">0</span> no website</span>
+        </div>
+        <div id="ai-thought-container" class="mt-3 text-xs text-indigo-400 font-mono flex items-center gap-2 hidden">
+          <span class="animate-pulse">▶</span>
+          <span id="ai-thought-text" class="truncate">Initializing search parameters...</span>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="results-section" class="hidden space-y-4 fade-in-up">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <h2 id="results-heading" class="text-lg font-semibold">Results</h2>
+          <div class="flex items-center gap-2">
+            <button id="btn-csv" onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-surface-800 border border-slate-700 text-sm font-medium hover:bg-surface-700 transition-all flex items-center gap-2">
+              <svg class="w-4 h-4 text-accent-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17v3a2 2 0 002 2h14a2 2 0 002-2v-3" /></svg>
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary badges -->
+        <div id="results-summary" class="flex flex-wrap gap-3 text-sm"></div>
+
+        <!-- Table wrapper -->
+        <div class="glass rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-surface-800/50 text-xs text-slate-400 uppercase tracking-wider select-none">
+                <tr>
+                  <th id="col-hdr-index" onclick="handleHeaderClick('index')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">#</th>
+                  <th id="col-hdr-name" onclick="handleHeaderClick('name')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Name</th>
+                  <th class="px-4 py-3 font-medium text-slate-400">Actions</th>
+                  <th id="col-hdr-phone" onclick="handleHeaderClick('phone')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Phone</th>
+                  <th id="col-hdr-address" onclick="handleHeaderClick('address')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Address</th>
+                  <th id="col-hdr-website" onclick="handleHeaderClick('website')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Website</th>
+                  <th id="col-hdr-email" onclick="handleHeaderClick('email')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Email</th>
+                  <th id="col-hdr-status" onclick="handleHeaderClick('status')" class="px-4 py-3 font-medium cursor-pointer hover:text-white transition-colors">Status</th>
+                </tr>
+              </thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <!-- HISTORY VIEW                                                        -->
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <section id="view-history" class="hidden space-y-6 fade-in-up">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-semibold flex items-center gap-2">
+          <svg class="w-5 h-5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          Past Searches
+        </h2>
+      </div>
+      <div id="history-list" class="space-y-3">
+        <p class="text-slate-500 text-sm">Loading…</p>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <!-- SAVED LEADS VIEW                                                    -->
+    <!-- ════════════════════════════════════════════════════════════════════ -->
+    <section id="view-saved" class="hidden space-y-6 fade-in-up">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-semibold flex items-center gap-2">
+          <svg class="w-5 h-5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.907c.961 0 1.36 1.243.58 1.8l-3.97 2.887a1 1 0 00-.364 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.971-2.887a1 1 0 00-1.175 0l-3.97 2.887c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.364-1.118l-3.97-2.887c-.779-.557-.38-1.8.58-1.8h4.908a1 1 0 00.95-.69l1.518-4.674z" /></svg>
+          Saved Leads
+        </h2>
+      </div>
+      <div class="glass rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-surface-800/50 text-xs text-slate-400 uppercase tracking-wider">
+              <tr>
+                <th class="px-4 py-3 font-medium">#</th>
+                <th class="px-4 py-3 font-medium">Name</th>
+                <th class="px-4 py-3 font-medium text-slate-400">Actions</th>
+                <th class="px-4 py-3 font-medium">Phone</th>
+                <th class="px-4 py-3 font-medium">Address</th>
+                <th class="px-4 py-3 font-medium">Website</th>
+                <th class="px-4 py-3 font-medium">Email</th>
+                <th class="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody id="saved-leads-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── AI Audit Modal ────────────────────────────────────────────────── -->
+  <div id="audit-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm hidden">
+    <div class="glass rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl shadow-indigo-500/10 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <!-- Header -->
+      <div class="p-5 border-b border-slate-800/60 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 21l8.904-4.813L21 9.813 15.904 9 9.813 15.904zM15 11l4 4" /></svg>
+          </div>
+          <div>
+            <h3 id="audit-modal-title" class="font-bold text-white text-lg">AI Website Audit</h3>
+            <p id="audit-modal-subtitle" class="text-xs text-slate-400">Analyzing layout, SEO, & conversion potential</p>
+          </div>
+        </div>
+        <button onclick="closeAuditModal()" class="text-slate-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      
+      <!-- Content -->
+      <div id="audit-modal-content" class="p-6 overflow-y-auto space-y-4 text-slate-300 text-sm leading-relaxed max-w-none">
+        <!-- Spinner or markdown content -->
+      </div>
+      
+      <!-- Footer -->
+      <div class="p-4 bg-surface-800/30 border-t border-slate-800/60 flex justify-between items-center">
+        <div class="flex gap-2">
+          <button id="btn-redo-audit" onclick="redoAudit()" class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition-all flex items-center gap-1.5 hidden">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+            Redo
+          </button>
+          <button id="btn-copy-pitch" onclick="copyEmailPitch()" class="px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-xs font-semibold text-white transition-all flex items-center gap-1.5 hidden">
+            <svg class="w-3.5 h-3.5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
+            Copy Pitch Email
+          </button>
+        </div>
+        <button onclick="closeAuditModal()" class="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-xs font-bold text-white shadow-md shadow-brand-500/10 hover:shadow-brand-500/20 transition-all ml-auto">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Footer ─────────────────────────────────────────────────────────── -->
+  <footer class="border-t border-slate-800/40 mt-12 py-6 text-center text-xs text-slate-600">
+    Lead Finder · Powered by Google Places API
+  </footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+let currentSearchId = null;
+let leads = [];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════════════════════
+function showView(view) {
+  document.getElementById('view-search').classList.toggle('hidden', view !== 'search');
+  document.getElementById('view-history').classList.toggle('hidden', view !== 'history');
+  document.getElementById('view-saved').classList.toggle('hidden', view !== 'saved');
+
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.remove('bg-slate-800', 'text-white');
+    b.classList.add('text-slate-400');
+  });
+  const active = document.getElementById(`nav-${view}`);
+  active.classList.add('bg-slate-800', 'text-white');
+  active.classList.remove('text-slate-400');
+
+  if (view === 'history') loadHistory();
+  if (view === 'saved') loadSavedLeads();
+}
+
+// Initialize nav state
+showView('search');
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SEARCH
+// ═══════════════════════════════════════════════════════════════════════════
+// SEARCH
+// ═══════════════════════════════════════════════════════════════════════════
+const AI_THOUGHTS = [
+  "Initializing mapping APIs...",
+  "Calibrating geolocation bounds...",
+  "Scanning target coordinates...",
+  "Querying Overpass API...",
+  "Resolving spatial relationships...",
+  "Parsing location data...",
+  "Filtering matching places...",
+  "Extracting business metadata...",
+  "Crawling website for contact details...",
+  "Executing deep search heuristics...",
+  "Looking for email addresses...",
+  "Scraping 'Contact Us' pages...",
+  "Verifying phone numbers...",
+  "Checking Google Maps associations...",
+  "Cross-referencing socials...",
+  "Analyzing business categories...",
+  "Filtering out duplicates..."
+];
+
+let thoughtInterval;
+
+function startAiThoughts() {
+  const container = document.getElementById('ai-thought-container');
+  const textEl = document.getElementById('ai-thought-text');
+  container.classList.remove('hidden');
+  
+  let i = 0;
+  textEl.textContent = AI_THOUGHTS[0];
+  
+  if (thoughtInterval) clearInterval(thoughtInterval);
+  thoughtInterval = setInterval(() => {
+    i = (i + 1) % AI_THOUGHTS.length;
+    textEl.textContent = AI_THOUGHTS[i];
+  }, 600);
+}
+
+function stopAiThoughts() {
+  if (thoughtInterval) clearInterval(thoughtInterval);
+  document.getElementById('ai-thought-container').classList.add('hidden');
+}
+
+async function handleSearch(e) {
+  e.preventDefault();
+
+  const provider = document.getElementById('provider').value;
+  const niche = document.getElementById('niche').value.trim();
+  const city = document.getElementById('city').value.trim();
+  const maxResults = parseInt(document.getElementById('max-results').value) || 30;
+
+  if (!niche || !city) return;
+
+  // Reset UI
+  leads = [];
+  currentSort = { column: 'index', ascending: true };
+  updateHeaderIndicators();
+  currentSearchId = null;
+  const tbody = document.getElementById('results-body');
+  tbody.innerHTML = '';
+  document.getElementById('results-section').classList.add('hidden');
+
+  // Show progress
+  const progressCard = document.getElementById('progress-card');
+  progressCard.classList.remove('hidden');
+  const providerName = provider === 'google' ? 'Google Places' : 'OpenStreetMap';
+  document.getElementById('progress-text').textContent = `Searching ${providerName}…`;
+  document.getElementById('progress-bar').style.width = '0%';
+  document.getElementById('progress-stats').classList.add('hidden');
+  startAiThoughts();
+
+  // Disable form
+  const btn = document.getElementById('btn-search');
+  btn.disabled = true;
+  btn.innerHTML = `<svg class="w-4 h-4 spin-slow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg> Searching…`;
+
+  try {
+    const resp = await fetch('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, niche, city, max_results: maxResults }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || 'Search failed');
+    }
+
+    // Read SSE stream
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let stats = { email: 0, noEmail: 0, noSite: 0 };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      // Parse SSE lines
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line in buffer
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = JSON.parse(line.slice(6));
+
+        if (data.type === 'init') {
+          currentSearchId = data.search_id;
+          document.getElementById('progress-text').textContent = `Processing 0/${data.total} businesses…`;
+          document.getElementById('progress-stats').classList.remove('hidden');
+          document.getElementById('results-section').classList.remove('hidden');
+          document.getElementById('results-heading').textContent = `Results — "${niche}" in ${city}`;
+        }
+
+        if (data.type === 'lead') {
+          const lead = data.lead;
+          lead.original_index = data.index;
+          leads.push(lead);
+
+          // Update progress
+          const pct = Math.round((data.index / data.total) * 100);
+          document.getElementById('progress-bar').style.width = pct + '%';
+          document.getElementById('progress-text').textContent = `Processing ${data.index}/${data.total} businesses…`;
+
+          // Update stats
+          if (lead.status === 'has_website_with_email') stats.email++;
+          else if (lead.status === 'has_website_no_email_found') stats.noEmail++;
+          else stats.noSite++;
+
+          document.getElementById('stat-email').textContent = stats.email;
+          document.getElementById('stat-no-email').textContent = stats.noEmail;
+          document.getElementById('stat-no-site').textContent = stats.noSite;
+
+          // Apply sort and re-render
+          applySort();
+          renderLeads();
+          
+          // Briefly show lead-specific thought
+          if (lead.website) {
+            document.getElementById('ai-thought-text').textContent = `Crawling website for ${lead.name}...`;
+          } else {
+            document.getElementById('ai-thought-text').textContent = `Analyzing mapping data for ${lead.name}...`;
+          }
+        }
+
+        if (data.type === 'done') {
+          progressCard.classList.add('hidden');
+          stopAiThoughts();
+          renderSummary(data.stats);
+        }
+      }
+    }
+  } catch (err) {
+    if (err.message === "No places found for that query.") {
+      let msg = 'We searched the provider, but no business leads were found for that niche in the specified location. Try refining your niche or city name!';
+      if (provider === 'openstreetmap') {
+        msg += ' Note that for service-area niches (like cleaning services, plumbers, or electricians), OpenStreetMap has limited POI mapping coverage. Try switching to the Google Places provider for comprehensive results!';
+      }
+      showNotification({
+        type: 'warning',
+        title: 'No Leads Found',
+        message: msg
+      });
+      document.getElementById('results-body').innerHTML = `
+        <tr>
+          <td colspan="8" class="text-center py-8 text-slate-500 font-medium">
+            No business leads found. Try refining your niche or location, or switch to Google Places!
+          </td>
+        </tr>`;
+      document.getElementById('results-section').classList.remove('hidden');
+    } else {
+      showNotification({
+        type: 'error',
+        title: 'Search Query Failed',
+        message: 'The search request failed to complete. This is usually due to a missing or invalid API key, a connection timeout, or an issue with the search provider.',
+        details: err.message
+      });
+    }
+    progressCard.classList.add('hidden');
+    stopAiThoughts();
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" /></svg> Search`;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TABLE
+// ═══════════════════════════════════════════════════════════════════════════
+function appendRow(index, lead) {
+  const tbody = document.getElementById('results-body');
+  const tr = document.createElement('tr');
+  tr.className = 'lead-row border-t border-slate-800/40';
+  tr.style.animationDelay = `${Math.min(index * 20, 300)}ms`;
+  tr.classList.add('fade-in-up');
+
+  const statusBadge = getStatusBadge(lead.status);
+  const websiteLink = lead.website
+    ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener" class="text-brand-400 hover:text-brand-300 underline decoration-brand-400/30 underline-offset-2 transition-colors truncate block max-w-[180px]" title="${esc(lead.website)}">${truncateUrl(lead.website)}</a>`
+    : '<span class="text-slate-600">—</span>';
+  const emailLink = lead.email
+    ? `<a href="mailto:${esc(lead.email)}" class="text-accent-400 hover:text-accent-300 transition-colors">${esc(lead.email)}</a>`
+    : '<span class="text-slate-600">—</span>';
+  const mapsLink = lead.maps_url
+    ? `<a href="${esc(lead.maps_url)}" target="_blank" rel="noopener" class="text-brand-400 hover:text-brand-300 transition-colors inline-block" title="View on Google Maps"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg></a>`
+    : '';
+  const auditBtn = lead.website
+    ? `<button onclick="runAudit(${lead.id}, decodeURIComponent('${encodeURIComponent(lead.name)}'), event)" class="text-indigo-400 hover:text-indigo-300 transition-colors inline-block" title="AI Website Audit"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 21l8.904-4.813L21 9.813 15.904 9 9.813 15.904zM15 11l4 4" /></svg></button>`
+    : '';
+  const starColor = lead.saved ? 'text-amber-400 fill-amber-400' : 'text-slate-500 hover:text-amber-400';
+  const starBtn = `<button onclick="toggleSave(${lead.id}, ${lead.saved ? 0 : 1}, event)" class="focus:outline-none transition-colors" title="Save lead"><svg class="w-4 h-4 ${starColor} inline-block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.907c.961 0 1.36 1.243.58 1.8l-3.97 2.887a1 1 0 00-.364 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.971-2.887a1 1 0 00-1.175 0l-3.97 2.887c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.364-1.118l-3.97-2.887c-.779-.557-.38-1.8.58-1.8h4.908a1 1 0 00.95-.69l1.518-4.674z" /></svg></button>`;
+
+  tr.innerHTML = `
+    <td class="px-4 py-3 text-slate-500 tabular-nums">${index}</td>
+    <td class="px-4 py-3 font-medium text-white max-w-[200px] truncate" title="${esc(lead.name)}">${esc(lead.name)}</td>
+    <td class="px-4 py-3 whitespace-nowrap">
+      <div class="flex items-center gap-2.5">
+        ${starBtn}
+        ${mapsLink}
+        ${auditBtn}
+      </div>
+    </td>
+    <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${esc(lead.phone) || '<span class="text-slate-600">—</span>'}</td>
+    <td class="px-4 py-3 text-slate-400 max-w-[220px] truncate" title="${esc(lead.address)}">${esc(lead.address)}</td>
+    <td class="px-4 py-3">${websiteLink}</td>
+    <td class="px-4 py-3">${emailLink}</td>
+    <td class="px-4 py-3">${statusBadge}</td>
+  `;
+  tbody.appendChild(tr);
+}
+
+async function toggleSave(leadId, saveStatus, event) {
+  if (event) event.stopPropagation();
+  try {
+    const resp = await fetch(`/api/leads/${leadId}/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ saved: !!saveStatus })
+    });
+    if (!resp.ok) throw new Error('Failed to update status');
+    
+    // Update local state in leads array if it exists
+    const lead = leads.find(l => l.id === leadId);
+    if (lead) lead.saved = saveStatus;
+    
+    // Toggle color classes on the SVG icon
+    const target = event.currentTarget || event.target;
+    const btn = target.closest('button');
+    const svg = btn.querySelector('svg');
+    
+    // If it was clicked in the search results table
+    if (saveStatus) {
+      svg.classList.add('text-amber-400', 'fill-amber-400');
+      svg.classList.remove('text-slate-500', 'hover:text-amber-400');
+      btn.setAttribute('onclick', `toggleSave(${leadId}, 0, event)`);
+    } else {
+      svg.classList.remove('text-amber-400', 'fill-amber-400');
+      svg.classList.add('text-slate-500', 'hover:text-amber-400');
+      btn.setAttribute('onclick', `toggleSave(${leadId}, 1, event)`);
+    }
+  } catch (err) {
+    showNotification({
+      type: 'error',
+      title: 'Save Lead Failed',
+      message: 'We were unable to update the saved status for this lead in the database.',
+      details: err.message
+    });
+  }
+}
+
+async function loadSavedLeads() {
+  const tbody = document.getElementById('saved-leads-body');
+  tbody.innerHTML = '<tr><td colspan="8" class="text-center py-6 text-slate-500">Loading saved leads...</td></tr>';
+  
+  try {
+    const resp = await fetch('/api/leads/saved');
+    const savedLeads = await resp.json();
+    
+    if (!savedLeads.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-slate-500">No saved leads yet. Click the star icon on search results to save leads.</td></tr>';
+      return;
+    }
+    
+    tbody.innerHTML = '';
+    savedLeads.forEach((lead, i) => {
+      const tr = document.createElement('tr');
+      tr.className = 'lead-row border-t border-slate-800/40 fade-in-up';
+      
+      const starColor = 'text-amber-400 fill-amber-400';
+      const starBtn = `<button onclick="toggleSave(${lead.id}, 0, event); this.closest('tr').remove();" class="focus:outline-none transition-colors" title="Unsave lead"><svg class="w-4 h-4 ${starColor} inline-block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.907c.961 0 1.36 1.243.58 1.8l-3.97 2.887a1 1 0 00-.364 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.971-2.887a1 1 0 00-1.175 0l-3.97 2.887c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.364-1.118l-3.97-2.887c-.779-.557-.38-1.8.58-1.8h4.908a1 1 0 00.95-.69l1.518-4.674z" /></svg></button>`;
+      
+      const statusBadge = getStatusBadge(lead.status);
+      const websiteLink = lead.website
+        ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener" class="text-brand-400 hover:text-brand-300 underline decoration-brand-400/30 underline-offset-2 transition-colors truncate block max-w-[180px]" title="${esc(lead.website)}">${truncateUrl(lead.website)}</a>`
+        : '<span class="text-slate-600">—</span>';
+      const emailLink = lead.email
+        ? `<a href="mailto:${esc(lead.email)}" class="text-accent-400 hover:text-accent-300 transition-colors">${esc(lead.email)}</a>`
+        : '<span class="text-slate-600">—</span>';
+      const mapsLink = lead.maps_url
+        ? `<a href="${esc(lead.maps_url)}" target="_blank" rel="noopener" class="text-brand-400 hover:text-brand-300 transition-colors inline-block" title="View on Google Maps"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg></a>`
+        : '';
+      const auditBtn = lead.website
+        ? `<button onclick="runAudit(${lead.id}, decodeURIComponent('${encodeURIComponent(lead.name)}'), event)" class="text-indigo-400 hover:text-indigo-300 transition-colors inline-block" title="AI Website Audit"><svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 21l8.904-4.813L21 9.813 15.904 9 9.813 15.904zM15 11l4 4" /></svg></button>`
+        : '';
+        
+      tr.innerHTML = `
+        <td class="px-4 py-3 text-slate-500 tabular-nums">${i + 1}</td>
+        <td class="px-4 py-3 font-medium text-white max-w-[200px] truncate" title="${esc(lead.name)}">${esc(lead.name)}</td>
+        <td class="px-4 py-3 whitespace-nowrap">
+          <div class="flex items-center gap-2.5">
+            ${starBtn}
+            ${mapsLink}
+            ${auditBtn}
+          </div>
+        </td>
+        <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${esc(lead.phone) || '<span class="text-slate-600">—</span>'}</td>
+        <td class="px-4 py-3 text-slate-400 max-w-[220px] truncate" title="${esc(lead.address)}">${esc(lead.address)}</td>
+        <td class="px-4 py-3">${websiteLink}</td>
+        <td class="px-4 py-3">${emailLink}</td>
+        <td class="px-4 py-3">${statusBadge}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-red-400">Failed to load saved leads: ${err.message}</td></tr>`;
+  }
+}
+
+let currentAuditEmailPitch = '';
+let currentLeadId = null;
+let currentBusinessName = '';
+
+async function runAudit(leadId, businessName, event, force = false) {
+  if (event) event.stopPropagation();
+  
+  currentLeadId = leadId;
+  currentBusinessName = businessName;
+  
+  const modal = document.getElementById('audit-modal');
+  const content = document.getElementById('audit-modal-content');
+  const title = document.getElementById('audit-modal-title');
+  const copyBtn = document.getElementById('btn-copy-pitch');
+  const redoBtn = document.getElementById('btn-redo-audit');
+  
+  title.textContent = `Audit for ${businessName}`;
+  content.innerHTML = `
+    <div class="flex flex-col items-center justify-center py-12 space-y-4">
+      <div class="relative w-8 h-8">
+        <div class="absolute inset-0 rounded-full bg-indigo-500/30 pulse-ring"></div>
+        <div class="absolute inset-0.5 rounded-full bg-indigo-500 spin-slow" style="clip-path: polygon(50% 0, 100% 0, 100% 50%, 50% 50%)"></div>
+      </div>
+      <p class="text-xs text-slate-400 animate-pulse">Scraping site & generating AI audit... (takes ~15-20s)</p>
+    </div>`;
+  copyBtn.classList.add('hidden');
+  redoBtn.classList.add('hidden');
+  currentAuditEmailPitch = '';
+  modal.classList.remove('hidden');
+  
+  try {
+    const url = force ? `/api/leads/${leadId}/audit?force=true` : `/api/leads/${leadId}/audit`;
+    const resp = await fetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      const errData = await resp.json();
+      throw new Error(errData.detail || 'Audit request failed');
+    }
+    
+    const data = await resp.json();
+    const auditText = data.audit;
+    
+    if (auditText.startsWith("### AI Audit Error")) {
+      throw new Error(auditText.replace("### AI Audit Error\n\n", ""));
+    }
+    
+    // Simple client-side Markdown rendering
+    content.innerHTML = renderMarkdown(auditText);
+    
+    // Extract email pitch for the clipboard
+    const emailHeaderSplit = auditText.split(/### 📧 Personalized Outreach Email/i);
+    const emailMatch = emailHeaderSplit[1] || auditText.split(/outreach email/i)[1];
+    if (emailMatch) {
+      currentAuditEmailPitch = emailMatch.trim();
+      copyBtn.classList.remove('hidden');
+    } else {
+      currentAuditEmailPitch = auditText;
+      copyBtn.classList.remove('hidden');
+    }
+    redoBtn.classList.remove('hidden');
+  } catch (err) {
+    content.innerHTML = `
+      <div class="p-6 rounded-2xl bg-red-500/5 border border-red-500/15 text-red-400 text-sm space-y-3">
+        <div class="flex items-center gap-2 font-bold text-white text-md">
+          <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+          Audit Generation Failed
+        </div>
+        <p class="text-xs text-slate-400">We encountered an issue while generating the AI website audit. Please check the details below:</p>
+        <div class="bg-slate-950/60 p-3.5 rounded-xl text-xs font-mono max-h-40 overflow-y-auto border border-slate-800/60 leading-relaxed text-left text-slate-300">
+          ${esc(err.message)}
+        </div>
+        <button onclick="runAudit(${leadId}, '${esc(businessName)}', null, true)" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-700 transition-all flex items-center gap-1.5 mt-2">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          Try Again
+        </button>
+      </div>`;
+    showNotification({
+      type: 'error',
+      title: 'Audit Failed',
+      message: 'Failed to run AI audit for this lead. Check the modal interface for more info.',
+      details: err.message
+    });
+  }
+}
+
+function closeAuditModal() {
+  document.getElementById('audit-modal').classList.add('hidden');
+}
+
+function redoAudit() {
+  if (confirm("Are you sure you want to redo the AI audit? This will consume API tokens to generate a new analysis.")) {
+    runAudit(currentLeadId, currentBusinessName, null, true);
+  }
+}
+
+function copyEmailPitch() {
+  if (!currentAuditEmailPitch) return;
+  navigator.clipboard.writeText(currentAuditEmailPitch);
+  const copyBtn = document.getElementById('btn-copy-pitch');
+  const originalHtml = copyBtn.innerHTML;
+  copyBtn.innerHTML = `
+    <svg class="w-3.5 h-3.5 text-accent-400 inline-block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+    Copied Pitch!`;
+  setTimeout(() => { copyBtn.innerHTML = originalHtml; }, 2000);
+}
+
+function renderMarkdown(md) {
+  if (!md) return '';
+  let html = md;
+  
+  // Clean header breaks
+  html = html.replace(/^### (.*?)$/gm, '<h4 class="text-md font-bold text-white border-b border-slate-800/40 pb-1.5 mt-5 mb-2">$1</h4>');
+  html = html.replace(/^## (.*?)$/gm, '<h3 class="text-lg font-bold text-white mt-6 mb-3">$1</h3>');
+  html = html.replace(/^# (.*?)$/gm, '<h2 class="text-xl font-bold text-white mt-8 mb-4">$1</h2>');
+  
+  // Bold
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+  
+  // Bullets
+  html = html.replace(/^\* (.*?)$/gm, '<li class="ml-4 list-disc text-slate-300 mt-1">$1</li>');
+  html = html.replace(/^- (.*?)$/gm, '<li class="ml-4 list-disc text-slate-300 mt-1">$1</li>');
+  
+  // Paragraphs
+  html = html.split('\n').map(line => {
+    line = line.trim();
+    if (!line) return '';
+    if (line.startsWith('<h') || line.startsWith('<li')) return line;
+    return `<p class="mb-3 text-slate-300">${line}</p>`;
+  }).join('\n');
+  
+  return html;
+}
+
+function getStatusBadge(status) {
+  const map = {
+    has_website_with_email:    { cls: 'badge-green',  label: 'Email Found' },
+    has_website_no_email_found: { cls: 'badge-yellow', label: 'No Email' },
+    no_website:                { cls: 'badge-red',    label: 'No Website' },
+    error:                     { cls: 'badge-gray',   label: 'Error' },
+  };
+  const s = map[status] || map.error;
+  return `<span class="${s.cls} px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap">${s.label}</span>`;
+}
+
+function renderSummary(stats) {
+  const el = document.getElementById('results-summary');
+  const total = (stats.has_website_with_email || 0) + (stats.has_website_no_email_found || 0) + (stats.no_website || 0);
+  el.innerHTML = `
+    <span class="badge-green px-3 py-1 rounded-full text-xs font-medium">🟢 ${stats.has_website_with_email || 0} with email</span>
+    <span class="badge-yellow px-3 py-1 rounded-full text-xs font-medium">🟡 ${stats.has_website_no_email_found || 0} website, no email</span>
+    <span class="badge-red px-3 py-1 rounded-full text-xs font-medium">🔴 ${stats.no_website || 0} no website</span>
+    <span class="badge-gray px-3 py-1 rounded-full text-xs font-medium">${total} total</span>
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CSV EXPORT
+// ═══════════════════════════════════════════════════════════════════════════
+function exportCSV() {
+  if (!currentSearchId) return;
+  window.open(`/api/searches/${currentSearchId}/csv`, '_blank');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════════════════════════════
+async function loadHistory() {
+  const container = document.getElementById('history-list');
+  container.innerHTML = '<p class="text-slate-500 text-sm">Loading…</p>';
+
+  try {
+    const resp = await fetch('/api/searches');
+    const searches = await resp.json();
+
+    if (!searches.length) {
+      container.innerHTML = `
+        <div class="glass rounded-2xl p-8 text-center">
+          <svg class="w-12 h-12 mx-auto text-slate-600 mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
+          <p class="text-slate-400 text-sm">No past searches yet. Run your first search!</p>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = searches.map(s => {
+      const date = new Date(s.created_at).toLocaleString();
+      return `
+        <div class="glass rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 fade-in-up">
+          <div>
+            <p class="font-semibold text-white">${esc(s.niche)} <span class="text-slate-400 font-normal">in</span> ${esc(s.city)}</p>
+            <p class="text-xs text-slate-500 mt-1">${date} · ${s.total} leads</p>
+            <div class="flex gap-2 mt-2">
+              <span class="badge-green px-2 py-0.5 rounded-full text-xs">${s.has_email} emails</span>
+              <span class="badge-yellow px-2 py-0.5 rounded-full text-xs">${s.no_email} no email</span>
+              <span class="badge-red px-2 py-0.5 rounded-full text-xs">${s.no_website} no website</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="viewSearch(${s.id})" class="px-4 py-2 rounded-xl bg-brand-500/10 border border-brand-500/20 text-brand-400 text-sm font-medium hover:bg-brand-500/20 transition-all">
+              View
+            </button>
+            <a href="/api/searches/${s.id}/csv" class="px-4 py-2 rounded-xl bg-surface-800 border border-slate-700 text-sm font-medium hover:bg-surface-700 transition-all flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-accent-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17v3a2 2 0 002 2h14a2 2 0 002-2v-3" /></svg>
+              CSV
+            </a>
+            <button onclick="deleteSearch(${s.id})" class="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm hover:bg-red-500/20 transition-all" title="Delete">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </button>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (err) {
+    container.innerHTML = `<p class="text-red-400 text-sm">Failed to load history: ${err.message}</p>`;
+    showNotification({
+      type: 'error',
+      title: 'Failed to Load History',
+      message: 'Could not load search history from database.',
+      details: err.message
+    });
+  }
+}
+
+async function viewSearch(searchId) {
+  try {
+    const resp = await fetch(`/api/searches/${searchId}`);
+    const data = await resp.json();
+
+    // Switch to search view and populate table
+    showView('search');
+    leads = data.leads;
+    currentSearchId = searchId;
+
+    document.getElementById('results-heading').textContent =
+      `Results — "${data.search.niche}" in ${data.search.city}`;
+
+    leads = data.leads;
+    applySort();
+    renderLeads();
+    updateHeaderIndicators();
+
+    document.getElementById('results-section').classList.remove('hidden');
+    document.getElementById('progress-card').classList.add('hidden');
+    renderSummary({
+      has_website_with_email: data.search.has_email,
+      has_website_no_email_found: data.search.no_email,
+      no_website: data.search.no_website,
+    });
+  } catch (err) {
+    showNotification({
+      type: 'error',
+      title: 'Load Search Failed',
+      message: 'We were unable to load the selected search leads.',
+      details: err.message
+    });
+  }
+}
+
+async function deleteSearch(searchId) {
+  if (!confirm('Delete this search and all its leads?')) return;
+  try {
+    const resp = await fetch(`/api/searches/${searchId}`, { method: 'DELETE' });
+    if (!resp.ok) throw new Error('Failed to delete search');
+    showNotification({
+      type: 'success',
+      title: 'Search Deleted',
+      message: 'The search history was successfully deleted.'
+    });
+    loadHistory();
+  } catch (err) {
+    showNotification({
+      type: 'error',
+      title: 'Delete Failed',
+      message: 'Could not delete search from database.',
+      details: err.message
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NOTIFICATIONS
+// ═══════════════════════════════════════════════════════════════════════════
+function showNotification({ type = 'info', title, message, details = '' }) {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  
+  let borderCls = 'border-slate-800/60';
+  let lineCls = 'bg-slate-500';
+  let iconHtml = '';
+
+  if (type === 'error') {
+    borderCls = 'border-red-500/20';
+    lineCls = 'bg-red-500';
+    iconHtml = `<div class="w-8 h-8 rounded-full bg-red-500/10 flex items-center justify-center shrink-0 text-red-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+    </div>`;
+  } else if (type === 'success') {
+    borderCls = 'border-emerald-500/20';
+    lineCls = 'bg-emerald-500';
+    iconHtml = `<div class="w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0 text-emerald-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+    </div>`;
+  } else if (type === 'warning') {
+    borderCls = 'border-amber-500/20';
+    lineCls = 'bg-amber-500';
+    iconHtml = `<div class="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0 text-amber-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+    </div>`;
+  } else {
+    borderCls = 'border-brand-500/20';
+    lineCls = 'bg-brand-500';
+    iconHtml = `<div class="w-8 h-8 rounded-full bg-brand-500/10 flex items-center justify-center shrink-0 text-brand-400">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+    </div>`;
+  }
+
+  toast.className = `glass ${borderCls} bg-slate-950/90 rounded-2xl p-4 shadow-2xl flex gap-3 max-w-md w-full animate-in slide-in-from-top-5 duration-200 border relative overflow-hidden pointer-events-auto`;
+  toast.innerHTML = iconHtml;
+
+  const line = document.createElement('div');
+  line.className = `absolute left-0 top-0 bottom-0 w-1.5 ${lineCls}`;
+  toast.appendChild(line);
+
+  const textContainer = document.createElement('div');
+  textContainer.className = 'flex-1 space-y-1';
+  textContainer.innerHTML = `
+    <h4 class="font-bold text-white text-sm text-left">${esc(title)}</h4>
+    <p class="text-xs text-slate-400 leading-normal text-left">${esc(message)}</p>
+    ${details ? `<details class="mt-2 text-[10px] font-mono text-slate-500 text-left"><summary class="cursor-pointer hover:text-slate-400 select-none">View Technical Details</summary><div class="mt-1 bg-slate-900/60 p-2 rounded-lg max-h-24 overflow-y-auto whitespace-pre-wrap text-left">${esc(details)}</div></details>` : ''}
+  `;
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'text-slate-500 hover:text-slate-300 self-start transition-colors';
+  closeBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>`;
+  closeBtn.onclick = () => {
+    toast.classList.remove('slide-in-from-top-5');
+    toast.classList.add('fade-out', 'translate-x-5', 'transition-all', 'duration-300');
+    setTimeout(() => toast.remove(), 300);
+  };
+
+  toast.appendChild(textContainer);
+  toast.appendChild(closeBtn);
+  container.appendChild(toast);
+
+  // Auto remove after 8 seconds
+  setTimeout(() => {
+    if (toast.parentNode) {
+      toast.classList.remove('slide-in-from-top-5');
+      toast.classList.add('fade-out', 'translate-x-5', 'transition-all', 'duration-300');
+      setTimeout(() => toast.remove(), 300);
+    }
+  }, 8000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+function esc(str) {
+  if (!str) return '';
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SORTING
+// ═══════════════════════════════════════════════════════════════════════════
+let currentSort = { column: 'index', ascending: true };
+
+function handleHeaderClick(column) {
+  if (currentSort.column === column) {
+    currentSort.ascending = !currentSort.ascending;
+  } else {
+    currentSort.column = column;
+    currentSort.ascending = true;
+  }
+  applySort();
+  renderLeads();
+  updateHeaderIndicators();
+}
+
+function applySort() {
+  const col = currentSort.column;
+  const asc = currentSort.ascending ? 1 : -1;
+
+  leads.sort((a, b) => {
+    let valA, valB;
+    if (col === 'index') {
+      valA = a.original_index || 0;
+      valB = b.original_index || 0;
+    } else {
+      valA = (a[col] || '').toString().toLowerCase();
+      valB = (b[col] || '').toString().toLowerCase();
+    }
+
+    if (valA < valB) return -1 * asc;
+    if (valA > valB) return 1 * asc;
+    return 0;
+  });
+}
+
+function updateHeaderIndicators() {
+  const headers = {
+    index: 'col-hdr-index',
+    name: 'col-hdr-name',
+    phone: 'col-hdr-phone',
+    address: 'col-hdr-address',
+    website: 'col-hdr-website',
+    email: 'col-hdr-email',
+    status: 'col-hdr-status'
+  };
+
+  for (const [col, id] of Object.entries(headers)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    
+    let text = el.getAttribute('data-base-text') || el.textContent.replace(/[▲▼]/g, '').trim();
+    if (!el.getAttribute('data-base-text')) {
+      el.setAttribute('data-base-text', text);
+    }
+    
+    if (currentSort.column === col) {
+      el.innerHTML = `${text} <span class="text-brand-400 text-xs ml-0.5">${currentSort.ascending ? '▲' : '▼'}</span>`;
+    } else {
+      el.innerHTML = text;
+    }
+  }
+}
+
+function renderLeads() {
+  const tbody = document.getElementById('results-body');
+  tbody.innerHTML = '';
+  leads.forEach((lead, i) => {
+    const displayIndex = lead.original_index || (i + 1);
+    appendRow(displayIndex, lead);
+  });
+}
+
+function truncateUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname.replace(/^www\./, '');
+  } catch { return url; }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUTOCOMPLETE SUGGESTIONS & CONFIG
+// ═══════════════════════════════════════════════════════════════════════════
+const POPULAR_NICHES = [
+  "Dentist",
+  "Plumber",
+  "Bakery",
+  "Restaurant",
+  "Cafe",
+  "Hotel",
+  "Hair Salon",
+  "Gym",
+  "Doctor",
+  "Lawyer",
+  "Real Estate Agency",
+  "Electrician",
+  "Car Repair",
+  "Supermarket",
+  "Pharmacy",
+  "Marketing Agency",
+  "Accounting Firm",
+  "Web Design",
+  "Cleaning Service",
+  "Landscaping",
+  "Roofing",
+  "HVAC",
+  "Pest Control",
+  "Painter",
+  "Photographer",
+  "Yoga Studio",
+  "Chiropractor",
+  "Veterinarian",
+  "Auto Detailing",
+  "Moving Company",
+  "Locksmith",
+  "Event Planner",
+  "Personal Trainer"
+];
+
+const POPULAR_CITIES = [
+  { city_name: "Karlsruhe", display_name: "Karlsruhe, Baden-Württemberg, Germany", country: "Germany" },
+  { city_name: "Berlin", display_name: "Berlin, Germany", country: "Germany" },
+  { city_name: "London", display_name: "London, Greater London, United Kingdom", country: "United Kingdom" },
+  { city_name: "New York", display_name: "New York, USA", country: "USA" },
+  { city_name: "Paris", display_name: "Paris, Île-de-France, France", country: "France" },
+  { city_name: "Tokyo", display_name: "Tokyo, Japan", country: "Japan" }
+];
+
+let activeNicheIndex = -1;
+let activeCityIndex = -1;
+let currentCitySuggestions = [];
+let isGoogleConfigured = false;
+
+async function checkConfig() {
+  try {
+    const resp = await fetch('/api/config');
+    const config = await resp.json();
+    isGoogleConfigured = config.google_api_key_configured;
+    
+    const providerSelect = document.getElementById('provider');
+    const badge = document.getElementById('provider-badge');
+    
+    if (!isGoogleConfigured) {
+      providerSelect.value = 'openstreetmap';
+      const googleOpt = providerSelect.querySelector('option[value="google"]');
+      if (googleOpt) {
+        googleOpt.disabled = true;
+        googleOpt.textContent = 'Google Places API (Unavailable - No Key)';
+      }
+      badge.innerHTML = `<span>⚠️ Google Places disabled (missing key in .env). Auto-selected OpenStreetMap.</span>`;
+      badge.className = 'mt-1.5 text-xs text-amber-500 flex items-center gap-1';
+    } else {
+      badge.innerHTML = `<span>🟢 Both search providers available.</span>`;
+      badge.className = 'mt-1.5 text-xs text-emerald-500 flex items-center gap-1';
+    }
+  } catch (err) {
+    console.error("Config check failed", err);
+  }
+}
+
+// Check configuration when page loads
+checkConfig();
+
+// Niche suggestions
+const nicheInput = document.getElementById('niche');
+const nicheSuggestions = document.getElementById('niche-suggestions');
+
+function showNicheSuggestions(val) {
+  const query = val.toLowerCase().trim();
+  const filtered = POPULAR_NICHES.filter(n => n.toLowerCase().includes(query));
+  
+  if (filtered.length === 0) {
+    nicheSuggestions.classList.add('hidden');
+    return;
+  }
+  
+  activeNicheIndex = -1;
+  nicheSuggestions.innerHTML = filtered.map((n, idx) => `
+    <div class="suggestion-item px-4 py-2.5 hover:bg-brand-500/10 cursor-pointer text-sm text-slate-200 border-b border-slate-700/30 last:border-b-0 flex items-center gap-2 transition-all"
+         data-value="${esc(n)}"
+         data-index="${idx}"
+         onclick="selectNiche('${esc(n)}')">
+      <span class="text-slate-500 text-xs">🔍</span>
+      <span class="font-medium">${esc(n)}</span>
+    </div>
+  `).join('');
+  nicheSuggestions.classList.remove('hidden');
+}
+
+function selectNiche(val) {
+  nicheInput.value = val;
+  nicheSuggestions.classList.add('hidden');
+}
+
+nicheInput.addEventListener('focus', () => {
+  showNicheSuggestions(nicheInput.value);
+});
+
+nicheInput.addEventListener('input', () => {
+  showNicheSuggestions(nicheInput.value);
+});
+
+nicheInput.addEventListener('keydown', (e) => {
+  const items = nicheSuggestions.querySelectorAll('.suggestion-item');
+  if (nicheSuggestions.classList.contains('hidden') || items.length === 0) return;
+  
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    activeNicheIndex = (activeNicheIndex + 1) % items.length;
+    highlightItem(items, activeNicheIndex);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    activeNicheIndex = (activeNicheIndex - 1 + items.length) % items.length;
+    highlightItem(items, activeNicheIndex);
+  } else if (e.key === 'Enter') {
+    if (activeNicheIndex >= 0 && activeNicheIndex < items.length) {
+      e.preventDefault();
+      selectNiche(items[activeNicheIndex].getAttribute('data-value'));
+    }
+  } else if (e.key === 'Escape') {
+    nicheSuggestions.classList.add('hidden');
+  }
+});
+
+// City suggestions
+const cityInput = document.getElementById('city');
+const citySuggestions = document.getElementById('city-suggestions');
+let cityDebounceTimeout;
+
+function showCitySuggestions(val) {
+  const query = val.toLowerCase().trim();
+  if (query.length === 0) {
+    activeCityIndex = -1;
+    citySuggestions.innerHTML = POPULAR_CITIES.map((item, idx) => `
+      <div class="suggestion-item px-4 py-2.5 hover:bg-brand-500/10 cursor-pointer text-sm text-slate-200 border-b border-slate-700/30 last:border-b-0 flex flex-col transition-all"
+           data-value="${esc(item.city_name)}"
+           data-display="${esc(item.display_name)}"
+           data-index="${idx}"
+           onclick="selectCity('${esc(item.city_name)}', '${esc(item.display_name)}')">
+        <div class="flex items-center gap-2">
+          <span class="text-slate-500 text-xs">📍</span>
+          <span class="font-medium text-white">${esc(item.city_name)}</span>
+          <span class="text-xs text-slate-500 font-normal">${esc(item.country)}</span>
+        </div>
+        <div class="text-xs text-slate-400 pl-6 truncate mt-0.5">${esc(item.display_name)}</div>
+      </div>
+    `).join('');
+    citySuggestions.classList.remove('hidden');
+    return;
+  }
+  
+  if (query.length < 2) {
+    citySuggestions.classList.add('hidden');
+    return;
+  }
+  
+  if (cityDebounceTimeout) clearTimeout(cityDebounceTimeout);
+  cityDebounceTimeout = setTimeout(async () => {
+    try {
+      const resp = await fetch(`/api/autocomplete/cities?q=${encodeURIComponent(query)}`);
+      const data = await resp.json();
+      currentCitySuggestions = data;
+      
+      if (data.length === 0) {
+        citySuggestions.classList.add('hidden');
+        return;
+      }
+      
+      activeCityIndex = -1;
+      citySuggestions.innerHTML = data.map((item, idx) => `
+        <div class="suggestion-item px-4 py-2.5 hover:bg-brand-500/10 cursor-pointer text-sm text-slate-200 border-b border-slate-700/30 last:border-b-0 flex flex-col transition-all"
+             data-value="${esc(item.city_name)}"
+             data-display="${esc(item.display_name)}"
+             data-index="${idx}"
+             onclick="selectCity('${esc(item.city_name)}', '${esc(item.display_name)}')">
+          <div class="flex items-center gap-2">
+            <span class="text-slate-500 text-xs">📍</span>
+            <span class="font-medium text-white">${esc(item.city_name)}</span>
+            <span class="text-xs text-slate-500 font-normal">${esc(item.country)}</span>
+          </div>
+          <div class="text-xs text-slate-400 pl-6 truncate mt-0.5">${esc(item.display_name)}</div>
+        </div>
+      `).join('');
+      citySuggestions.classList.remove('hidden');
+    } catch (err) {
+      console.error("Failed to fetch cities", err);
+    }
+  }, 300);
+}
+
+function selectCity(cityName, displayName) {
+  cityInput.value = displayName;
+  citySuggestions.classList.add('hidden');
+}
+
+cityInput.addEventListener('focus', () => {
+  showCitySuggestions(cityInput.value);
+});
+
+cityInput.addEventListener('input', () => {
+  showCitySuggestions(cityInput.value);
+});
+
+cityInput.addEventListener('keydown', (e) => {
+  const items = citySuggestions.querySelectorAll('.suggestion-item');
+  if (citySuggestions.classList.contains('hidden') || items.length === 0) return;
+  
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    activeCityIndex = (activeCityIndex + 1) % items.length;
+    highlightItem(items, activeCityIndex);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    activeCityIndex = (activeCityIndex - 1 + items.length) % items.length;
+    highlightItem(items, activeCityIndex);
+  } else if (e.key === 'Enter') {
+    if (activeCityIndex >= 0 && activeCityIndex < items.length) {
+      e.preventDefault();
+      const el = items[activeCityIndex];
+      selectCity(el.getAttribute('data-value'), el.getAttribute('data-display'));
+    }
+  } else if (e.key === 'Escape') {
+    citySuggestions.classList.add('hidden');
+  }
+});
+
+function highlightItem(items, activeIndex) {
+  items.forEach((item, idx) => {
+    if (idx === activeIndex) {
+      item.classList.add('bg-brand-500/25');
+      item.scrollIntoView({ block: 'nearest' });
+    } else {
+      item.classList.remove('bg-brand-500/25');
+    }
+  });
+}
+
+// Click outside suggestions lists to close them
+document.addEventListener('click', (e) => {
+  if (!nicheInput.contains(e.target) && !nicheSuggestions.contains(e.target)) {
+    nicheSuggestions.classList.add('hidden');
+  }
+  if (!cityInput.contains(e.target) && !citySuggestions.contains(e.target)) {
+    citySuggestions.classList.add('hidden');
+  }
+});
+</script>
+
+<!-- Floating Toast Container -->
+<div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-3 w-full max-w-sm pointer-events-none"></div>
+
+</body>
+</html>
